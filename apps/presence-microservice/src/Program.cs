@@ -1,13 +1,13 @@
+
 using MessageClient;
-using PresenceMicroservice; //Code to the actual service
-using PresenceMicroservice.Handlers; //Code that handles the message posted event
+using PresenceMicroservice;
+using PresenceMicroservice.Handlers;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var rabbitMqConnection =
-    builder.Configuration["RabbitMQ:ConnectionString"] ?? "host=localhost";
+    await VaultSecretReader.GetRabbitMqConnectionStringAsync();
 
-// Register the RabbitMqMessageClient - dependency injection
 builder.Services.AddSingleton<IMessageClient>(
     _ => new RabbitMqMessageClient(rabbitMqConnection));
 
@@ -16,11 +16,39 @@ builder.Services.AddHostedService<MessagePostedConsumer>();
 
 var app = builder.Build();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+app.MapGet("/health", () =>
+    Results.Ok(new { status = "healthy" }));
 
 app.MapGet("/api/presence/{userId:guid}", (Guid userId) =>
+    GetPresence(userId));
+
+app.MapGet("/api/presence/me", (HttpContext context) =>
 {
-    if (PresenceMessageHandler.LastActive.TryGetValue(userId, out var lastActive))
+    var userIdHeader = context.Request.Headers["X-UserId"].ToString();
+
+    if (!Guid.TryParse(userIdHeader, out var userId))
+        return Results.Unauthorized();
+
+    return GetPresence(userId);
+});
+
+app.MapGet("/api/internal/presence/{userId:guid}",
+    (Guid userId, HttpContext context) =>
+    {
+        var role = context.Request.Headers["X-Role"].ToString();
+
+        if (role != "internal-service")
+            return Results.StatusCode(403);
+
+        return GetPresence(userId);
+    });
+
+app.Run();
+
+static IResult GetPresence(Guid userId)
+{
+    if (PresenceMessageHandler.LastActive.TryGetValue(
+        userId, out var lastActive))
     {
         return Results.Ok(new
         {
@@ -30,6 +58,4 @@ app.MapGet("/api/presence/{userId:guid}", (Guid userId) =>
     }
 
     return Results.NotFound();
-});
-
-app.Run();
+}

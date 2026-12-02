@@ -1,3 +1,4 @@
+
 services:
   rabbitmq:
     image: rabbitmq:3-management
@@ -11,6 +12,18 @@ services:
       timeout: 5s
       retries: 20
 
+  vault:
+    image: hashicorp/vault:1.21.0
+    container_name: bizcord-vault
+    ports:
+      - "127.0.0.1:8200:8200"
+    volumes:
+      - ./vault/config.hcl:/vault/config/config.hcl:ro
+      - vault-data:/vault/file
+    command: server
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+
   presence-service:
     build:
       context: .
@@ -19,7 +32,13 @@ services:
     ports:
       - "5001:8080"
     environment:
-      RabbitMQ__ConnectionString: "host=rabbitmq"
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "${VAULT_TOKEN:-}"
     depends_on:
       rabbitmq:
         condition: service_healthy
+      vault:
+        condition: service_started
+
+volumes:
+  vault-data:
