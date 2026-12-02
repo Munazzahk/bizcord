@@ -24,6 +24,16 @@ services:
     environment:
       VAULT_ADDR: http://127.0.0.1:8200
 
+  fluentd:
+    image: fluent/fluentd:v1.18-debian-1
+    container_name: bizcord-fluentd
+    user: root
+    volumes:
+      - ./fluentd/fluent.conf:/fluentd/etc/fluent.conf:ro
+      - /var/lib/docker/containers:/fluentd/log/containers:ro
+    logging:
+      driver: local
+
   presence-service:
     build:
       context: .
@@ -32,6 +42,7 @@ services:
     ports:
       - "5001:8080"
     environment:
+      SagaDemo__Enabled: "${SAGA_DEMO:-false}"
       VAULT_ADDR: "http://vault:8200"
       VAULT_TOKEN: "${VAULT_TOKEN:-}"
     depends_on:
@@ -39,6 +50,8 @@ services:
         condition: service_healthy
       vault:
         condition: service_started
+    logging:
+      driver: json-file
 
 volumes:
   vault-data:

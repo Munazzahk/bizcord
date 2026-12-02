@@ -10,6 +10,9 @@ public sealed class PresenceMessageHandler : IMessageHandler<MessagePostedEvent>
 
     public static ConcurrentDictionary<Guid, DateTime> LastActive { get; } = new();
 
+    public static object PresenceLock { get; } = new();
+    public static ConcurrentDictionary<Guid, Guid> Suspended { get; } = new();
+
     public PresenceMessageHandler(IMessageClient messageClient)
     {
         _messageClient = messageClient;
@@ -23,10 +26,12 @@ public sealed class PresenceMessageHandler : IMessageHandler<MessagePostedEvent>
             ? message.PostedAt
             : message.PostedAt.ToUniversalTime();
 
-        LastActive.AddOrUpdate(
-            message.AuthorId,
-            lastActiveAtUtc,
-            (_, current) => lastActiveAtUtc > current ? lastActiveAtUtc : current);
+        lock (PresenceLock)
+        {
+            if (Suspended.ContainsKey(message.AuthorId)) return;
+            LastActive.AddOrUpdate(message.AuthorId, lastActiveAtUtc,
+                (_, current) => lastActiveAtUtc > current ? lastActiveAtUtc : current);
+        }
 
         var result = new PresenceUpdatedEvent
         {
