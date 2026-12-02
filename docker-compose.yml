@@ -45,6 +45,7 @@ services:
       SagaDemo__Enabled: "${SAGA_DEMO:-false}"
       VAULT_ADDR: "http://vault:8200"
       VAULT_TOKEN: "${VAULT_TOKEN:-}"
+      AuthenticationProviderKey: "${JWT_SIGNING_KEY:-}"
     depends_on:
       rabbitmq:
         condition: service_healthy
